@@ -23,14 +23,14 @@ export function compiled(source: string, flags: string): RegExp {
 
 const locales = ["en", "zh-CN", "ko", "es", "pt", "vi", "tl"]
 
-function localeNames(build: (locale: string, style: "long" | "short") => readonly string[]): Readonly<Record<string, number>> {
+function localeNames(build: (locale: string, style: "long" | "short") => readonly string[], read: (name: string) => boolean = () => true): Readonly<Record<string, number>> {
   const map: Record<string, number> = {}
   for (const locale of locales) {
     for (const style of ["long", "short"] as const) {
       try {
         build(locale, style).forEach((name, index) => {
           const key = name.toLowerCase().replace(/\.$/, "")
-          if (key.length > 0) map[key] = index
+          if (key.length > 0 && read(key)) map[key] = index
         })
       } catch {
         continue
@@ -40,14 +40,19 @@ function localeNames(build: (locale: string, style: "long" | "short") => readonl
   return map
 }
 
+// Short spellings from the other calendar languages that are also ordinary English words
+// ("set 2 alarms", "work out 3 times", "the sex ed talk"), so a count after one names no month or weekday.
+const englishWords: ReadonlySet<string> = new Set(["ago", "out", "set", "sex"])
+const notAnEnglishWord = (name: string) => !englishWords.has(name)
+
 const monthMap = localeNames((locale, style) => {
   const format = new Intl.DateTimeFormat(locale, { month: style, timeZone: "UTC" })
   return Array.from({ length: 12 }, (_, month) => format.format(new Date(Date.UTC(2024, month, 15))))
-})
+}, notAnEnglishWord)
 const weekdayMap = localeNames((locale, style) => {
   const format = new Intl.DateTimeFormat(locale, { weekday: style, timeZone: "UTC" })
   return Array.from({ length: 7 }, (_, weekday) => format.format(new Date(Date.UTC(2024, 0, 7 + weekday))))
-})
+}, notAnEnglishWord)
 
 const spacedWordChar = String.raw`(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}])[\p{L}\p{M}\p{N}_]`
 const spacedWordCharPattern = compiled(`^${spacedWordChar}$`, "u")
